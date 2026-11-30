@@ -1,0 +1,818 @@
+/* الملعب v1.8.1 — واجهة على طراز Stremio: شريط جانبي + بطاقات بوستر +
+   صفحة تفاصيل قناة + مشغّل حديث بأزرار أيقونات. ألوان Stremio: خلفية #0C0B11، ثانوي #1A173E،
+   بنفسجي #7B5BF5، أخضر #22B365 للمؤشرات الحية والنجاح.
+   متوافق مع Chromium 53 (webOS 4.x): لا CSS Grid — flexbox فقط.
+   v1.5.0: كروت بث مباشر في صف الماتشات (أخضر #22B365 + عنوان الماتش) —
+   بثوث المتتبع المتحقق منها بتظهر ككارت وبتشتغل من المشغّل العادي.
+   v1.4.5: توسيع القنوات (بيانات v5: 857 قناة / 46 دولة / 1089 سيرفر) —
+   السعودية أولًا + 12 دولة جديدة + تصنيف 27 قناة من «دول أخرى» لدولها
+   الحقيقية + قنوات عربية 403 محفوظة كـ geo_suspect (ممكن تشتغل من مصر).
+   v1.4.4: تحسينات الشبكة الضعيفة — جودة تلقائية بتنزل عند التقطيع +
+   مؤشر صحة الشبكة في بطاقة المعلومة (المخزّن + البت ريت).
+   v1.4.3: الرصيف الأيمن (عينة «و»): رصيف عمودي بأزرار دائرية بعناوين +
+   علامة مائية للوجو + شريط تقدم عمودي + بطاقة معلومة تحت شمال +
+   اختفاء تلقائي بعد 5 ثواني خمول.
+   v1.4.2: إصلاح زرار الرجوع (حوار تأكيد خروج + أزرار إغلاق مرئية) +
+   الطبقات المنبثقة جوّه إحداثيات الـ stage (position:absolute بدل
+   fixed — الـ fixed كان بيهرب من تحجيم اللوحة وبيتقصّ على الشاشة) +
+   قسم ماتشات واحد («أهم مباريات اليوم» بس — القديم اتشال) + أيقونات
+   SVG للشريط الجانبي (اليونيكود كان بيظهر مربعات/مثلثات على الشاشة) +
+   ساعة 12 ساعة بأرقام إنجليزية بلا ثواني + لوحة ماتش بشعارات وعدّاد.
+   v1.4.1: بلا تغييرات مرئية — سيرفر syria-player.info أولًا لـ beIN 1 + 2.
+   v1.4.0: بحث نصي بلوحة مفاتيح على الشاشة + «شاهدته مؤخرًا» + فلتر
+   «يبث الآن» للماتشات + سبينر تحميل وإعادة محاولة + قفز سريع
+   (أحمر/أصفر) + مونوغرام مرقّم للقنوات بلا لوجو.
+   v1.3.0: شاشة دول + شارة لغة على البلاطات + مشغّل جولة تانية (شريط
+   موحّد + زر تشغيل مركزي + قايمة جودة).
+   ==== معمارية التخطيط (v1.2.2) ====
+   التطبيق مش مربوط بمقاس شاشة ثابت: الجافاسكربت بيقيس الشاشة الحقيقية
+   (window.innerWidth/innerHeight) عند الفتح ومع كل resize، وبيحسب معامل
+   تحجيم = min(عرض الأمان/1920، ارتفاع الأمان/1080) حيث منطقة الأمان هي
+   الشاشة ناقص 5% من كل اتجاه. لوحة التصميم #stage (مرجع 1920×1080)
+   بتتحجّم بـ transform: scale وتتمركز جوّه منطقة الأمان — فكل عنصر
+   جوّاها آمن من قصّ الحواف (overscan) تلقائيًا على أي شاشة.
+   اختيار transform بدل rem/vw: كل قيم التصميم بتفضل px واحدة، و
+   getBoundingClientRect بيرجع إحداثيات متحوّلة بانتظام (العنصر والحاوية
+   بنفس المعامل) فمنطق التركيز/التمرير بيشتغل زي ما هو — ما عدا فرق
+   التمرير اللي بيتقسم على المعامل في ensureVisible (scrollTop بوحدات
+   التخطيط مش الشاشة). المشغّل بس برّه اللوحة (فيديو كامل الشاشة) وأزراره
+   متمركزة بـ vh/vw عشان تفضل جوّه منطقة الأمان على أي مقاس. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: #0C0B11; color: rgba(255,255,255,0.9);
+  font-family: sans-serif; overflow: hidden;
+}
+button { font-family: sans-serif; }
+
+/* ---------- لوحة التصميم: الجافاسكربت بيحط left/top/transform ---------- */
+#stage {
+  position: absolute; width: 1920px; height: 1080px;
+  transform-origin: 0 0; z-index: 2;
+}
+
+/* ---------- home layout: sidebar (right in RTL) + main ---------- */
+#home { display: flex; width: 1920px; height: 1080px; margin: 0; }
+
+/* ---------- sidebar: سكة أيقونات ثابتة (96px) + لوحة بتنزلق بـ transform ----------
+   ليه كده؟ التمدد القديم كان بيحرّك الـ width (96 ← 320px) — كل فريم
+   كان بيعيد ترتيب الجريد كله على معالج الشاشة الضعيف (التأخير اللي محي
+   لاحظه)، والظلال كانت بتترسم من جديد كل فريم (الظلّ الخفيف). دلوقتي:
+   السكة عرضها ثابت أبدًا، واللوحة طبقة مستقلة (will-change) بتتحرك
+   بـ transform بس — الجريد مبيتلمسش، والظل بيترسم مرة واحدة جوّه الطبقة. */
+#home { position: relative; overflow: hidden; }
+#sidebar {
+  flex: 0 0 96px; width: 96px; height: 1080px;
+  background: #14111F; border-left: 2px solid #262040;
+  display: flex; flex-direction: column;
+  padding: 40px 0 28px 0; overflow: hidden;
+  position: relative; z-index: 6;
+}
+#sideBrand { height: 92px; padding: 0 16px 28px 16px; border-bottom: 2px solid #262040; text-align: center; }
+#sideMark {
+  width: 64px; height: 64px; border-radius: 18px; margin: 0 auto;
+  overflow: hidden; border: 2px solid #2A2158;
+}
+#sideMark img { width: 64px; height: 64px; display: block; border-radius: 18px; }
+#sidePanel {
+  position: absolute; top: 0; right: 96px; width: 224px; height: 1080px;
+  background: #14111F; border-left: 2px solid #262040;
+  display: flex; flex-direction: column;
+  padding: 40px 0 28px 0; overflow: hidden;
+  transform: translateX(226px);
+  transition: transform 0.15s ease-out;
+  will-change: transform; z-index: 5;
+  box-shadow: -12px 0 32px rgba(0,0,0,0.4);
+}
+#sidePanel.expanded { transform: translateX(0); }
+#panelBrand {
+  height: 92px; padding: 0 28px 28px 28px; border-bottom: 2px solid #262040;
+  display: flex; flex-direction: column; justify-content: center;
+}
+#panelTitle { font-size: 40px; font-weight: bold; color: #FFFFFF; letter-spacing: 0.5px; line-height: 1.1; }
+#panelSub { font-size: 20px; color: #9A93B8; margin-top: 2px; white-space: nowrap; }
+#navList, #panelList { flex: 1; padding-top: 14px; overflow-y: auto; }
+/* السكة: العناوين مخفية بنصها بس الصفوف محتفظة بارتفاعها عشان الصف
+   يفضل محاذي لصف اللوحة قدّامه بالظبط. */
+#navList .navLabel { visibility: hidden; }
+#navList .navLbl, #navList .navCnt { display: none; }
+#panelList .navIco { display: none; }
+.navLabel {
+  font-size: 20px; color: #7E77A3; letter-spacing: 2px;
+  padding: 12px 28px 6px 28px; white-space: nowrap;
+}
+.navItem {
+  display: flex; align-items: center;
+  min-height: 52px; box-sizing: border-box;
+  padding: 9px 18px; margin: 3px 14px;
+  font-size: 27px; line-height: 1.15; color: #B9B2D6; cursor: pointer;
+  border-left: 5px solid transparent; border-radius: 14px;
+}
+#navList .navItem { padding: 9px 0; margin: 3px 10px; justify-content: center; }
+#panelList .navItem { padding: 9px 20px; margin: 3px 12px; }
+.navItem .navIco {
+  flex: 0 0 44px; font-size: 28px; text-align: center;
+  color: #7E77A3; margin-left: 6px;
+  display: flex; align-items: center; justify-content: center;
+}
+/* أيقونات SVG (v1.4.2): رموز اليونيكود كانت بتظهر مربعات/مثلثات على
+   خط الشاشة — الـ SVG بيترسم صح دايمًا وبيورث لون الأيقونة. */
+.navItem .navIco svg { width: 30px; height: 30px; fill: currentColor; display: block; }
+#navList .navItem .navIco { margin-left: 0; }
+.navItem .navLbl { flex: 1; white-space: nowrap; }
+.navItem .navCnt {
+  flex: 0 0 auto; font-size: 20px; font-weight: bold; color: #B9AFFF;
+  background: #221C46; padding: 4px 12px; border-radius: 999px; margin-right: 8px;
+}
+.navItem.active {
+  background: linear-gradient(90deg, #2C2160 0%, #1D1740 100%);
+  color: #FFFFFF;
+  border-left-color: #7B5BF5;
+}
+.navItem.active .navIco { color: #B9AFFF; }
+.navItem.active .navCnt { color: #FFFFFF; background: #7B5BF5; }
+/* التركيز: حلقة داخلية بس — بلا ظل خارجي (أرخص في الرسم، وأنضف شكلًا) */
+.navItem.focused {
+  background: #2A2158; color: #FFFFFF;
+  box-shadow: inset 0 0 0 2px #7B5BF5;
+}
+.navItem.focused .navIco { color: #FFFFFF; }
+#panelFoot {
+  padding: 16px 28px 0 28px; font-size: 20px; color: #7E77A3;
+  border-top: 2px solid #262040; line-height: 1.6;
+}
+#panelFoot #panelCount { display: block; color: #9A93B8; }
+
+/* ---------- main column: ambient purple/green glows over the dark base ---------- */
+#main {
+  flex: 1; display: flex; flex-direction: column; min-width: 0; height: 1080px;
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(123,91,245,0.16), rgba(123,91,245,0) 62%),
+    radial-gradient(760px 420px at 8% 108%, rgba(34,179,101,0.08), rgba(34,179,101,0) 62%),
+    #0C0B11;
+}
+#header {
+  display: flex; align-items: center;
+  height: 100px; padding: 0 40px;
+  border-bottom: 2px solid #1E1933;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+}
+#secTitle { font-size: 42px; font-weight: bold; color: #FFFFFF; letter-spacing: 0.5px; }
+#chanCount {
+  flex: 0 0 auto; margin-right: 24px; font-size: 25px; color: #B9AFFF;
+  background: #1A173E; border: 2px solid #2A2450;
+  padding: 8px 22px; border-radius: 999px;
+}
+/* ساعة القاهرة الحيّة في الهيدر — بتتحدث كل ثانية */
+#headerMeta { margin-right: auto; text-align: left; line-height: 1.25; }
+#homeClock { font-size: 30px; font-weight: bold; color: #FFFFFF; letter-spacing: 0.5px; }
+#homeDate { font-size: 20px; color: #9A93B8; }
+
+/* ---------- البحث: صندوق استعلام + لوحة مفاتيح على الشاشة (v1.4.0) ----------
+   لوحة مفاتيح لاتينية (أسماء القنوات لاتينية) — 4 صفوف × 10 مفاتيح +
+   صف أوامر (مسافة/مسح/مسح الكل/تم). النتائج بتتفلتر لحظيًا في الجريد
+   تحت اللوحة؛ تحت من آخر صف = النتائج، وفوق من أول صف في الجريد =
+   اللوحة. */
+#searchPanel { padding: 16px 40px 0 40px; }
+#searchBox {
+  display: flex; align-items: center;
+  background: #1A173E; border: 2px solid #2A2450; border-radius: 14px;
+  padding: 14px 24px; min-height: 76px;
+}
+#searchIcon { display: flex; align-items: center; color: #B9AFFF; margin-left: 16px; }
+#searchIcon svg { width: 34px; height: 34px; fill: currentColor; display: block; }
+#searchQuery {
+  flex: 1; font-size: 36px; font-weight: bold; color: #FFFFFF;
+  direction: ltr; text-align: left; letter-spacing: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-height: 44px;
+}
+#searchCaret {
+  flex: 0 0 auto; width: 4px; height: 40px; margin-right: 6px;
+  background: #7B5BF5; animation: caretblink 1s steps(1) infinite;
+}
+@keyframes caretblink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0; } }
+#searchCount {
+  flex: 0 0 auto; font-size: 24px; color: #B9AFFF;
+  background: #221C46; padding: 6px 18px; border-radius: 999px; margin-right: 16px;
+  white-space: nowrap;
+}
+#searchKeys { margin-top: 12px; }
+.skeyrow { display: flex; }
+.skey {
+  flex: 1; height: 58px; margin: 5px;
+  background: #1A173E; border: 2px solid #2A2450; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px; font-weight: bold; color: #D5D0EA; cursor: pointer;
+}
+.skey.cmd { font-size: 26px; color: #B9AFFF; }
+/* مفتاح الإغلاق ✕ (v1.4.2): لون أحمر خفيف مميز عشان يتلاقى بسرعة */
+.skey.closeKey { color: #FF8A80; border-color: rgba(255,82,82,0.55); }
+.skey.closeKey.focused { background: #C62828; border-color: #FFFFFF; color: #FFFFFF; }
+.skey.focused {
+  background: #7B5BF5; border-color: #FFFFFF; color: #FFFFFF;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px #7B5BF5, 0 0 24px rgba(123,91,245,0.55);
+}
+#searchHint { margin-top: 8px; font-size: 22px; color: #9A93B8; text-align: center; }
+
+/* ---------- سبينر التحميل (v1.4.0) ---------- */
+.loadSpin {
+  width: 64px; height: 64px; margin: 0 auto 24px auto; border-radius: 50%;
+  border: 6px solid #2A2450; border-top-color: #7B5BF5;
+  animation: spin 1s linear infinite;
+}
+
+/* ---------- فلتر «يبث الآن» للماتشات (v1.4.0 — نُقل لقسم «أهم مباريات
+   اليوم» في v1.4.2: #featuredFilter و #featuredEmpty تحت) ---------- */
+
+/* ---------- بانر تنبيه التحديث (v1.2.1) ---------- */
+#updateBanner {
+  display: flex; align-items: center; justify-content: center;
+  margin: 14px 40px 0 40px; padding: 14px 24px;
+  background: #1D1740; border: 2px solid #7B5BF5; border-radius: 14px;
+  font-size: 26px; color: #FFFFFF; text-align: center; z-index: 20;
+  box-shadow: 0 8px 24px rgba(123,91,245,0.35);
+}
+#updateBanner .ubDismiss { color: #B9AFFF; font-size: 22px; margin-right: 16px; }
+
+/* ---------- أهم مباريات اليوم: القسم الوحيد للماتشات (v1.4.2) ---------- */
+#featuredSec { padding: 16px 40px 0 40px; }
+#featuredTitle {
+  font-size: 30px; font-weight: bold; margin-bottom: 14px; color: #FFFFFF;
+  border-right: 5px solid #F5B83D; padding-right: 16px;
+}
+#featuredTitle span { font-size: 24px; color: #9A93B8; font-weight: normal; margin-right: 12px; }
+#featuredFilter {
+  font-size: 22px; font-weight: bold; color: #7EDFA8;
+  background: #12382A; padding: 4px 16px; border-radius: 999px; margin-right: 14px;
+  white-space: nowrap;
+}
+#featuredEmpty { font-size: 26px; color: #9A93B8; padding: 28px 8px; }
+#featuredRow { display: flex; overflow-x: auto; padding: 6px 2px 14px 2px; }
+.fcard {
+  flex: 0 0 auto; width: 440px; height: 190px; margin-left: 16px;
+  background: linear-gradient(150deg, #2A2113 0%, #1D1838 70%);
+  border: 3px solid #6B5A1E; border-top: 5px solid #F5B83D; border-radius: 14px;
+  padding: 16px 20px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.fcard.mlive { border-color: #8A7324; border-top-color: #F5B83D; }
+/* كارت بث حي (v1.5.0): أخضر مميز عن كروت الماتشات الذهبية */
+.fcard.lcard { border-color: #1E7A4C; border-top-color: #22B365;
+  background: linear-gradient(150deg, #0F2E1F 0%, #1D1838 70%); }
+.fcard.lcard .mleague { color: #7EDFA8; }
+.fcard.lcard.focused { border-color: #22B365;
+  background: linear-gradient(150deg, #14402A 0%, #2A2158 70%);
+  box-shadow: 0 0 0 2px #22B365, 0 0 30px rgba(34,179,101,0.4), 0 12px 28px rgba(0,0,0,0.5); }
+.lctitle { font-size: 30px; font-weight: bold; line-height: 1.35; color: #FFFFFF;
+  padding: 8px 4px; min-height: 82px; overflow: hidden; }
+.lcmeta { font-size: 22px; color: #9A93B8; padding: 0 4px 4px 4px; direction: ltr; text-align: right; }
+/* (v1.7.0) سطر «القناة الناقلة» على كارت البث الحي — يظهر بس لو
+   المتتبع سجّل broadcaster؛ لا نص بديل عند غيابه. */
+.lcbc { font-size: 24px; color: #C9B8F5; padding: 0 4px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* الكارت بيطول 34px بس لو في سطر قناة ناقلة — عشان الـ .lcmeta
+   (اسم الموقع) مايتقطّعش برّه حدود الكارت (ارتفاعه ثابت 190px). */
+.fcard.lcard.hasbc { height: 224px; }
+.fcard.focused { border-color: #F5B83D; background: linear-gradient(150deg, #3A2E15 0%, #2A2158 70%); transform: scale(1.04); box-shadow: 0 0 0 2px #F5B83D, 0 0 30px rgba(245,184,61,0.4), 0 12px 28px rgba(0,0,0,0.5); }
+.fcard .mhead .mleague { color: #F5D67A; }
+.fcard .mtname { max-width: 250px; }
+.mteamL { display: flex; align-items: center; min-width: 0; }
+.mcrest {
+  flex: 0 0 auto; width: 44px; height: 44px; margin-right: 12px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #EDF1F5; overflow: hidden;
+}
+.mcrest img { max-width: 40px; max-height: 40px; }
+.mcrest.mmono {
+  font-size: 15px; font-weight: bold; color: #FFFFFF;
+  background: linear-gradient(135deg, #7B5BF5 0%, #4A3A9E 100%);
+}
+
+/* ---------- بطاقات الماتشات (المشتركة: الرأس/الفرق/النتيجة) ---------- */
+.mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.mleague { font-size: 22px; color: #9A93B8; }
+.mpill { font-size: 22px; padding: 4px 14px; border-radius: 999px; white-space: nowrap; }
+.mpill.live { background: #3D1520; color: #FF6B6B; animation: livepulse 1.6s ease-in-out infinite; }
+@keyframes livepulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.mpill.ft { background: #2A2450; color: #D5D0EA; }
+.mpill.time { background: #241D4D; color: #B9AFFF; }
+.mteam { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.mtname { font-size: 26px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; color: #FFFFFF; }
+.mtscore { font-size: 28px; font-weight: bold; color: #22B365; margin-right: 12px; }
+
+/* ---------- grid + poster cards ---------- */
+#gridWrap { flex: 1; overflow-y: auto; padding: 14px 30px 10px 30px; }
+#grid { display: flex; flex-wrap: wrap; }
+.tile {
+  width: 280px; height: 256px; margin: 12px;
+  background: linear-gradient(170deg, #1B1732 0%, #141126 100%);
+  border: 3px solid #2A2450; border-radius: 14px;
+  cursor: pointer; position: relative; overflow: hidden;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.07);
+}
+/* منطقة الفن: شعار كبير على تدرّج متوهج — beIN بنفسجي، رياضة أخضر غامق */
+.tile .tart {
+  height: 160px;
+  display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(220px 130px at 50% 0%, rgba(123,91,245,0.35), rgba(123,91,245,0) 70%),
+    linear-gradient(135deg, #241B3D 0%, #17142B 70%);
+}
+.tile.grp-sports .tart {
+  background:
+    radial-gradient(220px 130px at 50% 0%, rgba(34,179,101,0.28), rgba(34,179,101,0) 70%),
+    linear-gradient(135deg, #12241C 0%, #17142B 70%);
+}
+.tile.grp-other .tart {
+  background:
+    radial-gradient(220px 130px at 50% 0%, rgba(150,160,200,0.22), rgba(150,160,200,0) 70%),
+    linear-gradient(135deg, #1A1C2E 0%, #17142B 70%);
+}
+.tile.grp-other .tgroup { background: #232742; color: #C9CDE8; }
+.tile .tlogo {
+  width: 104px; height: 104px;
+  background: #EDF1F5; border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.6);
+}
+.tile .tlogo img { max-width: 92px; max-height: 92px; }
+.tile .tlogo.tmono { font-size: 44px; font-weight: bold; color: #2A1F4D; background: linear-gradient(135deg, #E4DEFF 0%, #C9BEFF 100%); }
+.tile.grp-sports .tlogo.tmono { color: #0F2E1F; background: linear-gradient(135deg, #C9F7DB 0%, #9BE8BC 100%); }
+.tile .tname {
+  font-size: 28px; font-weight: bold; direction: ltr; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 8px 16px 0 16px; color: #FFFFFF; letter-spacing: 0.3px;
+}
+.tile .tname.cname { direction: rtl; text-align: right; font-size: 32px; }
+/* (v1.7.0) سطر «يعرض الآن» على كارت القناة — البلاطة بتطول 32px
+   بس لو في دليل حقيقي؛ القناة بلا دليل تفضل بنفس حجمها القديم. */
+.tile.hasepg { height: 288px; }
+.tile .tepg {
+  font-size: 20px; color: #C9B8F5; direction: rtl; text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 2px 16px 0 16px;
+}
+.tile.hasfav .tname { padding-right: 40px; }
+.tile .tfoot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 16px 0 16px;
+}
+.tile .tgroup {
+  display: inline-block; padding: 3px 12px;
+  border-radius: 999px; background: #2A2450; font-size: 20px; color: #D5D0EA;
+}
+.tile.grp-sports .tgroup { background: #12382A; color: #7EDFA8; }
+.tile .tlang {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  display: inline-block; padding: 3px 12px;
+  border-radius: 999px; background: rgba(36,29,77,0.92); font-size: 20px; color: #B9AFFF;
+  white-space: nowrap;
+}
+/* بطاقة دولة: كود كبير في منطقة الفن */
+.tile.ccard .tart { height: 160px; }
+.tile .ccode {
+  font-size: 64px; font-weight: bold; color: #FFFFFF; letter-spacing: 4px;
+  text-shadow: 0 4px 24px rgba(123,91,245,0.8);
+}
+.tile .tmeta { font-size: 22px; color: #9A93B8; white-space: nowrap; }
+.tile .tservers { color: #22B365; }
+.tile .tlive { font-size: 22px; color: #FF5252; white-space: nowrap; }
+.tile .tfav {
+  position: absolute; top: 8px; right: 10px; font-size: 28px; color: #FFC107;
+  text-shadow: 0 0 8px rgba(0,0,0,0.8); z-index: 2;
+}
+.tile.focused {
+  border-color: #7B5BF5; background: linear-gradient(170deg, #2A2158 0%, #221C46 100%);
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px #7B5BF5, 0 0 36px rgba(123,91,245,0.55), 0 16px 34px rgba(0,0,0,0.55);
+  z-index: 3;
+}
+#emptyMsg {
+  text-align: center; font-size: 32px; color: #9A93B8; padding: 120px 40px;
+}
+#loading { text-align: center; font-size: 32px; color: #9A93B8; padding: 120px 40px; }
+
+/* ---------- hint bar ---------- */
+#hintbar {
+  height: 56px; display: flex; align-items: center; justify-content: center;
+  border-top: 2px solid #1E1933;
+  font-size: 23px; color: #9A93B8;
+}
+#hintbar span { margin: 0 28px; }
+
+/* ---------- player: برّه اللوحة — فيديو كامل الشاشة الحقيقية ----------
+   الأزرار متمركزة بـ vh/vw عشان تفضل جوّه منطقة الأمان (5%) على أي مقاس.
+   v1.4.3 (الرصيف الأيمن — عينة «و»): رصيف عمودي على اليمين بأزرار
+   دائرية بعناوين (تشغيل/صوت/جودة/سيرفرات/مفضلة/خروج)، علامة مائية
+   للوجو في النص، شريط تقدم عمودي على الشمال (الوقت المنقضي)، بطاقة
+   معلومة تحت شمال. زر تشغيل مركزي كبير لما الفيديو متوقف، شارة جودة
+   حيّة في البطاقة، وقايمة جودة (نسخ البث + سيرفرات بجودتها). بلا نص
+   «شغال ✓» العائم — الحالة في الرصيف نفسه. مفيش شارة «مباشر» ثابتة
+   فوق الفيديو. */
+#player { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000000; z-index: 1; }
+#video { width: 100%; height: 100%; background: #000000; }
+#tryingBox {
+  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.72);
+}
+#spinner {
+  width: 8vh; height: 8vh; border-radius: 50%;
+  border: 0.8vh solid #2A2450; border-top-color: #7B5BF5;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#tryingText { margin-top: 3vh; font-size: 3.4vh; font-weight: bold; }
+#tryingLoad { margin-top: 1.2vh; font-size: 2.4vh; color: #B9AFFF; }
+#tryingHost { margin-top: 1.6vh; font-size: 2.2vh; color: #9A93B8; direction: ltr; }
+/* مؤشر التخزين المؤقت أثناء التشغيل — في منتصف الشاشة، صغير ونظيف */
+#buffering {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  display: flex; align-items: center;
+  background: rgba(0,0,0,0.55); border-radius: 999px;
+  padding: 1.4vh 3vh; z-index: 5;
+}
+#bufSpin {
+  width: 3.4vh; height: 3.4vh; border-radius: 50%;
+  border: 0.5vh solid rgba(255,255,255,0.25); border-top-color: #7B5BF5;
+  animation: spin 1s linear infinite; margin-left: 1.4vh;
+}
+#bufText { font-size: 2.4vh; color: #FFFFFF; }
+/* ---------- الرصيف الأيمن (v1.4.3 — عينة «و») ----------
+   بديل الشريط السفلي: رصيف عمودي على اليمين بأزرار دائرية بعناوين +
+   علامة مائية للوجو في النص + شريط تقدم عمودي على الشمال + بطاقة
+   معلومة تحت شمال. كلها absolute جوّه #player (full-viewport fixed)
+   فبتتوضّع بالنسبة للشاشة الحقيقية — مش بالنسبة للـ stage.
+   بتظهر وتختفي معًا (setBarVisible) بعد 5 ثواني خمول. */
+@keyframes dockIn { from { opacity: 0; transform: translateY(-50%) translateX(2vw); } to { opacity: 1; transform: translateY(-50%) translateX(0); } }
+@keyframes infoIn { from { opacity: 0; transform: translateY(1.5vh); } to { opacity: 1; transform: translateY(0); } }
+/* علامة مائية: لوجو القناة الحالية كبير وباهت في النص — بتختفي مع الرصيف */
+#playerMark {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+  z-index: 2; pointer-events: none; opacity: 0.10;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center;
+}
+#playerMark img { max-width: 42vw; max-height: 42vh; }
+#playerMark.mmono {
+  font-size: 26vh; font-weight: bold; color: #FFFFFF; line-height: 1;
+  letter-spacing: 0.02em;
+}
+/* شريط تقدم عمودي على الحافة الشمال — الوقت المنقضي من بداية المشاهدة */
+#vprog {
+  position: absolute; left: 2.3vw; top: 50%; transform: translateY(-50%);
+  z-index: 4; text-align: center; animation: infoIn 0.25s ease;
+}
+#vprogTrack {
+  position: relative; width: 1.3vh; height: 52vh; margin: 0 auto;
+  background: rgba(255,255,255,0.18); border-radius: 999px;
+}
+#vprogFill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: #22D3EE; border-radius: 999px;
+}
+#vprogDot {
+  position: absolute; left: 50%; bottom: 0%; width: 2.8vh; height: 2.8vh;
+  border-radius: 50%; background: #FFFFFF; transform: translate(-50%, 50%);
+  box-shadow: 0 0 0 0.6vh rgba(34,211,238,0.4);
+}
+#vprogTime {
+  margin-top: 1.8vh; font-size: 2.6vh; font-weight: bold; direction: ltr;
+  color: #FFFFFF; text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+}
+/* بطاقة المعلومة تحت شمال: اسم القناة + الساعة + هوست السيرفر + وسوم */
+#playerInfo {
+  position: absolute; left: 2.5vw; bottom: 4vh; z-index: 4;
+  max-width: 46vw;
+  background: rgba(10,10,20,0.68); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 20px; padding: 2vh 2.6vh;
+  box-shadow: 0 16px 40px rgba(0,0,0,0.4);
+  animation: infoIn 0.25s ease;
+}
+#playerInfoRow { display: flex; align-items: center; }
+#playerChan { flex: 1; font-size: 3.2vh; font-weight: bold; direction: ltr; text-align: right; color: #FFFFFF; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clock { flex: 0 0 auto; font-size: 2.2vh; color: rgba(255,255,255,0.8); direction: ltr; margin-right: 2vh; }
+#playerSrv { margin-top: 0.6vh; font-size: 2.2vh; color: #A5F3FC; direction: ltr; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* مؤشر صحة الشبكة (v1.4.4): الثواني المتخزنة قدام + البت ريت لو متاح —
+   بيتحدث كل ثانية مع عدّاد الوقت المنقضي. فاضي = مخفي (قبل بدء التشغيل). */
+#playerNet { margin-top: 0.5vh; font-size: 2vh; color: #9CA3AF; direction: ltr; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#playerNet:empty { display: none; }
+#playerTags { margin-top: 1.2vh; display: flex; }
+.ptag {
+  flex: 0 0 auto; font-size: 2vh; color: #FFFFFF; direction: ltr;
+  background: rgba(34,211,238,0.18); border: 1px solid rgba(34,211,238,0.5);
+  padding: 0.5vh 1.4vh; border-radius: 999px; margin-left: 1vh;
+}
+.ptag:empty { display: none; }
+/* الرصيف العمودي على اليمين */
+#playerDock {
+  position: absolute; right: 2.3vw; top: 50%; transform: translateY(-50%);
+  z-index: 4;
+  display: flex; flex-direction: column; align-items: center; gap: 2vh;
+  background: rgba(10,10,20,0.72); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 34px; padding: 2.4vh 2vh;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  animation: dockIn 0.25s ease;
+}
+.dbtn {
+  flex: 0 0 auto; width: 9.6vh; height: 9.6vh; border-radius: 50%;
+  padding: 0;
+  background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.22);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.dbtn .dic { display: flex; align-items: center; justify-content: center; }
+.dbtn .dic svg { width: 4vh; height: 4vh; fill: #FFFFFF; display: block; }
+.dbtn .dtx { font-size: 1.6vh; margin-top: 0.4vh; color: #E5E7EB; line-height: 1; }
+.dbtn .dvol { font-size: 1.5vh; color: #A5F3FC; line-height: 1; margin-top: 0.3vh; direction: ltr; }
+.dbtn.big { width: 11.5vh; height: 11.5vh; background: #22D3EE; border: none; box-shadow: 0 10px 30px rgba(34,211,238,0.5); }
+.dbtn.big .dic svg { width: 5.2vh; height: 5.2vh; fill: #082F49; }
+.dbtn.big .dtx { color: #082F49; font-weight: bold; }
+/* التركيز لازم يبان من بعيد: حلقة سماوية سميكة + توهج + تكبير */
+.dbtn.focused {
+  border-color: #22D3EE; background: rgba(34,211,238,0.25);
+  box-shadow: 0 0 0 3px rgba(34,211,238,0.8), 0 0 34px rgba(34,211,238,0.7);
+  transform: scale(1.12);
+}
+.dbtn.big.focused {
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.9), 0 0 40px rgba(34,211,238,0.9);
+}
+.dbtn.isfav .dic svg { fill: #FFC107; }
+/* زر التشغيل المركزي الكبير — بيظهر لما الفيديو متوقف (على طراز Stremio) */
+#centerPlay {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 13vh; height: 13vh; border-radius: 50%; z-index: 3;
+  background: rgba(123,91,245,0.85);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 60px rgba(123,91,245,0.7);
+}
+#centerPlay svg { width: 55%; height: 55%; fill: #FFFFFF; margin-left: 6%; }
+#failPanel {
+  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.86);
+}
+#failTitle { font-size: 44px; font-weight: bold; }
+#failSub { margin-top: 16px; font-size: 30px; color: #9A93B8; }
+#failBtns { margin-top: 48px; display: flex; }
+.failbtn {
+  margin: 0 16px; padding: 18px 44px; font-size: 30px;
+  background: #1A173E; color: #FFFFFF; border: 3px solid #2A2450; border-radius: 12px;
+  cursor: pointer;
+}
+.failbtn.focused { border-color: #7B5BF5; background: #241D4D; }
+
+/* ---------- settings ----------
+   position:absolute (v1.4.2): كل الطبقات جوّه الـ stage بقت absolute —
+   الـ fixed كان بيتوضّع بالنسبة للـ viewport وبيهرب من تحجيم اللوحة
+   (قصّ قايمة السيرفرات من اليمين على الشاشة الحقيقية). */
+#settings {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: #0C0B11; padding: 60px 96px; z-index: 15; overflow-y: auto;
+}
+#setTitle { font-size: 48px; font-weight: bold; margin-bottom: 24px; color: #FFFFFF; }
+#setInfo { font-size: 28px; color: #9A93B8; margin-bottom: 48px; line-height: 1.7; }
+.setRow {
+  font-size: 34px; padding: 24px 28px; border-radius: 12px; margin-bottom: 12px;
+  border: 3px solid transparent; cursor: pointer; background: #17142B;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.setRow .setLbl { flex: 1; }
+.setRow .setVal {
+  font-size: 30px; color: #B9AFFF; background: #221C46;
+  padding: 6px 22px; border-radius: 999px; margin-right: 20px; white-space: nowrap;
+}
+.setRow .setVal.on { color: #7EDFA8; background: #12382A; }
+.setRow.focused { border-color: #7B5BF5; background: #221C46; }
+.setRow.focused .setVal { background: #7B5BF5; color: #FFFFFF; }
+.setRow.focused .setVal.on { background: #1E7A4C; color: #FFFFFF; }
+#aboutBox {
+  margin-top: 32px; font-size: 28px; color: #D5D0EA; line-height: 1.9;
+  background: #17142B; border-radius: 12px; padding: 28px 32px;
+}
+
+/* ---------- تفاصيل الماتش ---------- */
+#matchOverlay {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: rgba(0,0,0,0.82); z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+}
+#matchCard {
+  width: 900px; max-width: 94%; background: #17142B; border: 3px solid #7B5BF5; border-radius: 20px;
+  padding: 44px 56px; text-align: center;
+}
+#moLeague { font-size: 28px; color: #9A93B8; }
+/* صف الفرق بالشعارات (v1.4.2): شعار + اسم كل فريق، والنتيجة في النص */
+#moTeams { display: flex; align-items: center; justify-content: center; margin-top: 20px; }
+.moTeamSide { display: flex; align-items: center; min-width: 0; }
+.moTeamSide .mcrest { width: 72px; height: 72px; margin: 0 16px; }
+.moTeamSide .mcrest img { max-width: 64px; max-height: 64px; }
+.moTeamSide .mcrest.mmono { font-size: 22px; }
+.moTeamName { font-size: 38px; font-weight: bold; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.moVs { font-size: 34px; font-weight: bold; color: #9A93B8; margin: 0 20px; }
+#moScore { font-size: 72px; font-weight: bold; color: #22B365; margin-top: 12px; direction: ltr; }
+#moScore.ko { font-size: 52px; color: #F5D67A; }
+#moStatus { font-size: 28px; color: #D5D0EA; margin-top: 8px; }
+#moStatus .moCountdown { color: #F5D67A; font-weight: bold; }
+#moScorers { margin-top: 28px; font-size: 28px; text-align: right; max-height: 300px; overflow-y: auto; }
+.mo-sec { font-size: 26px; color: #9A93B8; margin-bottom: 12px; }
+.mo-goal { padding: 8px 0; border-bottom: 1px solid #2A2450; }
+.mo-min { color: #22B365; font-weight: bold; margin-left: 10px; }
+.mo-team { color: #9A93B8; font-size: 24px; }
+.mo-nogoals { color: #9A93B8; }
+#moBtns { margin-top: 36px; display: flex; justify-content: center; }
+#moBtns .failbtn { margin: 0 10px; }
+#moHint { margin-top: 20px; font-size: 24px; color: #9A93B8; }
+
+/* ---------- تفاصيل القناة ---------- */
+#chanOverlay {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: rgba(6,5,12,0.88); z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+}
+#chanCard {
+  width: 1500px; max-width: 94%; height: 780px;
+  background: linear-gradient(160deg, #1B1732 0%, #141126 100%);
+  border: 3px solid #7B5BF5; border-radius: 20px;
+  display: flex; overflow: hidden;
+  box-shadow: 0 0 60px rgba(123,91,245,0.35), 0 30px 80px rgba(0,0,0,0.6);
+}
+#chanArt {
+  flex: 0 0 460px; padding: 48px 40px;
+  background:
+    radial-gradient(480px 380px at 50% 28%, rgba(123,91,245,0.3), rgba(123,91,245,0) 70%),
+    linear-gradient(160deg, #241B3D 0%, #17142B 70%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-left: 2px solid #2A2450;
+}
+#chanArt.grp-sports {
+  background:
+    radial-gradient(480px 380px at 50% 28%, rgba(34,179,101,0.25), rgba(34,179,101,0) 70%),
+    linear-gradient(160deg, #12241C 0%, #17142B 70%);
+}
+#chanLogo {
+  width: 220px; height: 220px; background: #EDF1F5; border-radius: 28px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.6);
+}
+#chanLogo img { max-width: 190px; max-height: 190px; }
+#chanLogo.tmono { font-size: 96px; font-weight: bold; color: #2A1F4D; background: #D9D2FF; }
+#chanArt.grp-sports #chanLogo.tmono { color: #0F2E1F; background: #B9F5D3; }
+#chanName { font-size: 44px; font-weight: bold; margin-top: 28px; color: #FFFFFF; text-align: center; }
+#chanMeta { font-size: 26px; color: #9A93B8; margin-top: 12px; text-align: center; line-height: 1.6; }
+#chanBody { flex: 1; padding: 40px 44px; display: flex; flex-direction: column; min-width: 0; }
+#chanActions { display: flex; margin-bottom: 28px; }
+.chanBtn {
+  padding: 18px 40px; font-size: 30px; margin-left: 16px;
+  background: #1A173E; color: #FFFFFF; border: 3px solid #2A2450; border-radius: 12px;
+  cursor: pointer;
+}
+.chanBtn.primary { background: #7B5BF5; border-color: #7B5BF5; }
+.chanBtn.focused { border-color: #FFFFFF; box-shadow: 0 0 0 2px #7B5BF5, 0 8px 24px rgba(123,91,245,0.4); }
+.chanBtn.isfav { color: #FFC107; }
+#chanServersTitle { font-size: 26px; color: #9A93B8; margin-bottom: 12px; }
+#chanServers { flex: 1; overflow-y: auto; }
+.srvRow {
+  display: flex; align-items: center;
+  padding: 14px 20px; margin-bottom: 8px;
+  background: rgba(26,23,62,0.75); border: 1px solid rgba(42,36,80,0.8); border-radius: 14px;
+  font-size: 26px; cursor: pointer;
+}
+.srvRow .srvNum { flex: 0 0 110px; color: #9A93B8; font-size: 24px; }
+.srvRow .srvHost { flex: 1; direction: ltr; text-align: left; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srvRow .srvTag { color: #22B365; font-size: 22px; margin-right: 16px; white-space: nowrap; }
+.srvRow .srvSpeed { color: #D5D0EA; font-size: 22px; margin-right: 16px; white-space: nowrap; direction: ltr; }
+.srvRow .srvPlay { color: #B9AFFF; font-size: 24px; margin-right: 16px; white-space: nowrap; }
+.srvRow.focused {
+  border-color: #7B5BF5;
+  background: linear-gradient(90deg, #2C2160 0%, #1D1740 100%);
+  box-shadow: 0 0 0 1px #7B5BF5, 0 8px 24px rgba(123,91,245,0.35);
+}
+#chanHint { margin-top: 20px; font-size: 24px; color: #9A93B8; }
+
+/* ---------- قايمة الجودة من المشغّل — نفس لوحة السيرفرات الزجاجية ----------
+   جوّه #player (برّه الـ stage) فبتفضل fixed — بس بـ inset 0 بدل أبعاد
+   1920×1080 ثابتة، والبطاقة محدودة بـ vw/vh عشان متهربش على أي مقاس. */
+#qualityOverlay {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+  background: rgba(6,5,12,0.78); z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+}
+#qualityCard {
+  width: 1150px; max-width: 90vw; max-height: 86vh;
+  background: rgba(23,20,43,0.94); border: 1px solid rgba(123,91,245,0.55); border-radius: 24px;
+  padding: 40px 48px; display: flex; flex-direction: column;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 60px rgba(123,91,245,0.18);
+}
+#qualityTitle { font-size: 36px; font-weight: bold; margin-bottom: 8px; color: #FFFFFF; direction: ltr; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#qualityList { flex: 1; overflow-y: auto; margin-top: 16px; }
+#qualityHint { margin-top: 20px; font-size: 24px; color: #9A93B8; }
+.qualSec { font-size: 26px; color: #B9AFFF; margin: 18px 0 10px 0; }
+.qualSec:first-child { margin-top: 0; }
+.qualRow {
+  display: flex; align-items: center;
+  padding: 14px 20px; margin-bottom: 8px;
+  background: rgba(26,23,62,0.75); border: 1px solid rgba(42,36,80,0.8); border-radius: 14px;
+  font-size: 26px; cursor: pointer;
+}
+.qualRow .qualLbl { flex: 1; color: #FFFFFF; }
+.qualRow .qualMeta { color: #9A93B8; font-size: 22px; margin-right: 16px; white-space: nowrap; direction: ltr; }
+.qualRow .qualTag { color: #22B365; font-size: 22px; margin-right: 16px; white-space: nowrap; }
+.qualRow.focused {
+  border-color: #7B5BF5;
+  background: linear-gradient(90deg, #2C2160 0%, #1D1740 100%);
+  box-shadow: 0 0 0 1px #7B5BF5, 0 8px 24px rgba(123,91,245,0.35);
+}
+.qualNote { font-size: 24px; color: #9A93B8; padding: 10px 4px; }
+
+/* ---------- قايمة السيرفرات من المشغّل — لوحة زجاجية داكنة (v1.2.3) ----------
+   absolute جوّه الـ stage (v1.4.2): الـ fixed كان بيتوضّع بالنسبة
+   للـ viewport وبيتقصّ من اليمين على الشاشة الحقيقية. */
+#srvOverlay {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: rgba(6,5,12,0.78); z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+}
+#srvCard {
+  width: 1150px; max-width: 94%; max-height: 860px;
+  background: rgba(23,20,43,0.94); border: 1px solid rgba(123,91,245,0.55); border-radius: 24px;
+  padding: 40px 48px; display: flex; flex-direction: column;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 60px rgba(123,91,245,0.18);
+}
+#srvTitle { font-size: 36px; font-weight: bold; margin-bottom: 8px; color: #FFFFFF; direction: ltr; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#srvList { flex: 1; overflow-y: auto; margin-top: 16px; }
+#srvHint { margin-top: 20px; font-size: 24px; color: #9A93B8; }
+/* صف الإغلاق ✕ (v1.4.2): أول صف في قايمة السيرفرات/الجودة — مخرج مرئي
+   من غير زرار الرجوع، بلون أحمر خفيف مميز. */
+.srvRow.closeRow, .qualRow.closeRow {
+  background: rgba(198,40,40,0.16); border-color: rgba(255,82,82,0.5);
+  justify-content: center;
+}
+.srvRow.closeRow .srvHost, .qualRow.closeRow .qualLbl { color: #FF8A80; text-align: center; }
+.srvRow.closeRow.focused, .qualRow.closeRow.focused {
+  background: rgba(198,40,40,0.45); border-color: #FF5252;
+  box-shadow: 0 0 0 1px #FF5252, 0 8px 24px rgba(198,40,40,0.4);
+}
+
+/* ---------- حوار تأكيد الخروج (v1.4.2) ---------- */
+#exitConfirm {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: rgba(0,0,0,0.72); z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+}
+#exitCard {
+  width: 900px; max-width: 94%;
+  background: #17142B; border: 3px solid #7B5BF5; border-radius: 20px;
+  padding: 48px 56px; text-align: center;
+  box-shadow: 0 0 60px rgba(123,91,245,0.35), 0 30px 80px rgba(0,0,0,0.6);
+}
+#exitTitle { font-size: 40px; font-weight: bold; color: #FFFFFF; }
+#exitSub { font-size: 26px; color: #B9AFFF; margin-top: 18px; line-height: 1.6; }
+
+/* ---------- toast ---------- */
+#toast {
+  position: absolute; bottom: 110px; right: 50%; transform: translateX(50%);
+  background: #1A173E; border: 2px solid #7B5BF5; color: #FFFFFF;
+  font-size: 30px; padding: 18px 40px; border-radius: 999px; z-index: 30;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.55), 0 0 24px rgba(123,91,245,0.3);
+}
+
+/* ---------- scrollbars (webkit) ---------- */
+#gridWrap::-webkit-scrollbar, #navList::-webkit-scrollbar, #panelList::-webkit-scrollbar,
+#chanServers::-webkit-scrollbar, #srvList::-webkit-scrollbar,
+#qualityList::-webkit-scrollbar,
+#featuredRow::-webkit-scrollbar, #moScorers::-webkit-scrollbar { width: 8px; height: 8px; }
+#gridWrap::-webkit-scrollbar-thumb, #navList::-webkit-scrollbar-thumb, #panelList::-webkit-scrollbar-thumb,
+#chanServers::-webkit-scrollbar-thumb, #srvList::-webkit-scrollbar-thumb,
+#qualityList::-webkit-scrollbar-thumb,
+#featuredRow::-webkit-scrollbar-thumb, #moScorers::-webkit-scrollbar-thumb {
+  background: #2A2450; border-radius: 999px;
+}
+#gridWrap::-webkit-scrollbar-track, #navList::-webkit-scrollbar-track, #panelList::-webkit-scrollbar-track,
+#chanServers::-webkit-scrollbar-track, #srvList::-webkit-scrollbar-track,
+#qualityList::-webkit-scrollbar-track,
+#featuredRow::-webkit-scrollbar-track, #moScorers::-webkit-scrollbar-track { background: transparent; }
+
+/* AceStream (v1.8.1) — لوحة إدخال بملء الشاشة فوق كل الطبقات */
+#acePanel {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+  background: rgba(8, 7, 14, 0.97); z-index: 400;
+  padding: 72px 96px 0 96px;
+}
+#aceTitle { font-size: 30px; color: #FFFFFF; margin-bottom: 18px; }
+#aceBox {
+  background: #1A173E; border: 2px solid #7B5BF5; border-radius: 12px;
+  padding: 14px 20px; font-size: 28px; color: #FFFFFF;
+  direction: ltr; text-align: left; min-height: 42px;
+  white-space: nowrap; overflow: hidden;
+}
+#aceQuery { vertical-align: middle; }
+#aceCaret {
+  display: inline-block; width: 3px; height: 30px; background: #7B5BF5;
+  vertical-align: middle; margin-left: 5px;
+}
+#aceKeys { margin-top: 16px; }
+#aceHint { margin-top: 14px; font-size: 22px; color: #B9AFFF; }

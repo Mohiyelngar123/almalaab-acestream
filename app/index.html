@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الملعب</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ STAGE: لوحة التصميم 1920×1080 — الجافاسكربت بيقيس
+     الشاشة الحقيقية وبيحجّم اللوحة (transform scale) ويمركزها جوّه
+     منطقة الأمان (5% من كل اتجاه). كل حاجة جوّه اللوحة آمنة تلقائيًا.
+     المشغّل بس برّه اللوحة (فيديو كامل الشاشة). ============ -->
+<div id="stage">
+
+<!-- ============ HOME VIEW: sidebar + main (Stremio-style) ============ -->
+<div id="home">
+  <!-- السكة: أيقونات بس، عرضها ثابت 96px — عمرها ما بتتحرك ولا بتتغيّر،
+       فالجريد مبيعادش ترتيبه أبدًا. العناوين والعدّادات في اللوحة اللي
+       بتنزلق من وراها (transform بس — بلا إعادة ترتيب، بلا تأخير). -->
+  <div id="sidebar">
+    <div id="sideBrand">
+      <div id="sideMark"><img src="largeIcon.png" alt=""></div>
+    </div>
+    <div id="navList"></div>
+  </div>
+
+  <!-- لوحة التمدد: نفس صفوف السكة (أيقونة مخفية، عنوان + عدّاد ظاهرين)
+       بتنزلق بـ transform من ورا السكة وتغطي طرف الجريد — الجريد نفسه
+       مبيتحركش ولا بيتعاد ترتيبه. -->
+  <div id="sidePanel">
+    <div id="panelBrand">
+      <div id="panelTitle">الملعب</div>
+      <div id="panelSub">قنوات رياضية مباشرة</div>
+    </div>
+    <div id="panelList"></div>
+    <div id="panelFoot"><span id="panelVer">v1.9.0 — بلا إعلانات</span><span id="panelCount"></span></div>
+  </div>
+
+  <div id="main">
+    <div id="header">
+      <div id="secTitle">كل القنوات</div>
+      <div id="chanCount"></div>
+      <div id="headerMeta">
+        <div id="homeClock" dir="ltr">--:--:--</div>
+        <div id="homeDate"></div>
+      </div>
+    </div>
+
+    <!-- البحث: صندوق الاستعلام + لوحة مفاتيح على الشاشة (v1.4.0) -->
+    <div id="searchPanel" style="display:none">
+      <div id="searchBox"><span id="searchIcon"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></span><span id="searchQuery"></span><span id="searchCaret"></span><span id="searchCount"></span></div>
+      <div id="searchKeys" dir="ltr"></div>
+      <div id="searchHint">OK: إضافة الحرف &nbsp;•&nbsp; تحت: النتائج &nbsp;•&nbsp; رجوع أو ✕: إغلاق البحث</div>
+    </div>
+
+    <!-- AceStream: لوحة إدخال عنوان المحرك / معرّف البث (v1.8.1) -->
+    <div id="acePanel" style="display:none">
+      <div id="aceTitle"></div>
+      <div id="aceBox"><span id="aceQuery"></span><span id="aceCaret"></span></div>
+      <div id="aceKeys" dir="ltr"></div>
+      <div id="aceHint"></div>
+    </div>
+
+    <div id="updateBanner" style="display:none"></div>
+
+    <!-- أهم مباريات اليوم: القسم الوحيد للماتشات (v1.4.2 — القسم القديم
+         اتشال: كان مكرر. كل ماتشات اليوم هنا مرتبة بالأهمية، مباشر أولًا. -->
+    <div id="featuredSec" style="display:none">
+      <div id="featuredTitle">★ أهم مباريات اليوم <span id="featuredDate"></span><span id="featuredFilter" style="display:none"></span></div>
+      <div id="featuredRow" dir="ltr"></div>
+      <div id="featuredEmpty" style="display:none"></div>
+    </div>
+
+    <div id="gridWrap">
+      <div id="grid" dir="ltr"></div>
+      <div id="emptyMsg" style="display:none"></div>
+      <div id="loading"><div class="loadSpin"></div><div>جارٍ تحميل القنوات…</div></div>
+    </div>
+
+    <div id="hintbar">
+      <span>OK: التفاصيل</span>
+      <span>الزر الأخضر: مفضلة ★</span>
+      <span>أحمر/أصفر: قفز سريع</span>
+      <span>الأسهم: تنقّل</span>
+      <span>رجوع: إغلاق</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SERVER LIST OVERLAY (from player) ============ -->
+<div id="srvOverlay" style="display:none">
+  <div id="srvCard">
+    <div id="srvTitle"></div>
+    <div id="srvList"></div>
+    <div id="srvHint">الأسهم: تنقّل &nbsp;•&nbsp; OK: تشغيل السيرفر &nbsp;•&nbsp; ✕ إغلاق: أول صف &nbsp;•&nbsp; رجوع: إغلاق</div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS VIEW (الصفوف بتترسم من الجافاسكربت) ============ -->
+<div id="settings" style="display:none">
+  <div id="setTitle">الإعدادات</div>
+  <div id="setInfo"></div>
+  <div id="setRows"></div>
+  <div id="aboutBox" style="display:none"></div>
+</div>
+
+<!-- ============ MATCH DETAIL OVERLAY ============ -->
+<div id="matchOverlay" style="display:none">
+  <div id="matchCard">
+    <div id="moLeague"></div>
+    <div id="moTeams" dir="ltr"></div>
+    <div id="moScore"></div>
+    <div id="moStatus"></div>
+    <div id="moScorers"></div>
+    <div id="moBtns" dir="ltr">
+      <button id="btnWatchBein" class="failbtn">▶ شاهد الآن على beIN</button>
+      <button id="btnCloseMatch" class="failbtn">✕ إغلاق</button>
+    </div>
+    <div id="moHint">يمين/شمال: اختيار &nbsp;•&nbsp; OK: تنفيذ &nbsp;•&nbsp; رجوع: إغلاق</div>
+  </div>
+</div>
+
+<!-- ============ CHANNEL DETAIL OVERLAY (Stremio Details-style) ============ -->
+<div id="chanOverlay" style="display:none">
+  <div id="chanCard">
+    <div id="chanArt">
+      <div id="chanLogo"></div>
+      <div id="chanName" dir="ltr"></div>
+      <div id="chanMeta"></div>
+    </div>
+    <div id="chanBody">
+      <div id="chanActions">
+        <button id="btnAutoPlay" class="chanBtn primary">&#9654; تشغيل تلقائي</button>
+        <button id="btnFav" class="chanBtn">&#9733; مفضلة</button>
+        <button id="btnCloseDetail" class="chanBtn">✕ إغلاق</button>
+      </div>
+      <div id="chanServersTitle">السيرفرات — اختار واحد للتشغيل المباشر</div>
+      <div id="chanServers"></div>
+      <div id="chanHint">الأسهم: تنقّل &nbsp;•&nbsp; OK: تشغيل &nbsp;•&nbsp; رجوع: إغلاق</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" style="display:none"></div>
+
+<!-- ============ حوار تأكيد الخروج (v1.4.2): الرجوع من الرئيسية مبيخرجش
+     مباشرة — ضغطة رجوع تانية أو OK للخروج، أي زرار تاني أو 4 ثواني = إلغاء -->
+<div id="exitConfirm" style="display:none">
+  <div id="exitCard">
+    <div id="exitTitle">عايز تطلع من التطبيق؟</div>
+    <div id="exitSub">اضغط «رجوع» تاني أو OK للخروج — أو أي زرار تاني للبقاء</div>
+  </div>
+</div>
+
+</div><!-- /stage -->
+
+<!-- ============ PLAYER VIEW (برّه اللوحة — فيديو كامل الشاشة) ============ -->
+<div id="player" style="display:none">
+  <video id="video" playsinline preload="auto"></video>
+  <div id="buffering" style="display:none"><div id="bufSpin"></div><div id="bufText">جارٍ تحميل السيرفر…</div></div>
+  <div id="tryingBox">
+    <div id="spinner"></div>
+    <div id="tryingText">بنحاول نشغّل…</div>
+    <div id="tryingLoad">جارٍ التحميل…</div>
+    <div id="tryingHost"></div>
+  </div>
+  <!-- الرصيف الأيمن (v1.4.3 — عينة «و»): رصيف عمودي على اليمين بأزرار
+       دائرية بعناوين + علامة مائية للوجو + شريط تقدم عمودي على الشمال +
+       بطاقة معلومة تحت شمال. كلها بتظهر وتختفي معًا (setBarVisible). -->
+  <div id="playerMark" style="display:none"></div>
+  <div id="vprog" style="display:none">
+    <div id="vprogTrack"><div id="vprogFill"></div><div id="vprogDot"></div></div>
+    <div id="vprogTime">0:00</div>
+  </div>
+  <div id="playerInfo" style="display:none">
+    <div id="playerInfoRow"><div id="playerChan"></div><div id="clock"></div></div>
+    <div id="playerSrv"></div>
+    <div id="playerNet"></div>
+    <div id="playerTags"><span id="qualityBadge" class="ptag">—</span><span id="srvPos" class="ptag"></span><span id="srvSpeed" class="ptag"></span></div>
+  </div>
+  <div id="playerDock" style="display:none">
+    <button id="btnPlayPause" class="dbtn big"><span class="dic"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></span><span class="dtx">إيقاف</span></button>
+    <button id="btnMute" class="dbtn"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 12c0-1.77-1-3.29-2.5-4.03v8.05c1.5-.73 2.5-2.25 2.5-4.02z"/></svg></span><span class="dtx">الصوت</span><span class="dvol">100%</span></button>
+    <button id="btnQuality" class="dbtn"><span class="dic"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></span><span class="dtx">الجودة</span></button>
+    <button id="btnServers" class="dbtn"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></svg></span><span class="dtx">سيرفر</span></button>
+    <button id="btnPlayerFav" class="dbtn"><span class="dic"><svg viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg></span><span class="dtx">مفضلة</span></button>
+    <button id="btnPlayerBack" class="dbtn"><span class="dic"><svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></span><span class="dtx">خروج</span></button>
+  </div>
+  <div id="centerPlay" style="display:none"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+  <div id="qualityOverlay" style="display:none">
+    <div id="qualityCard">
+      <div id="qualityTitle"></div>
+      <div id="qualityList"></div>
+      <div id="qualityHint">الأسهم: تنقّل &nbsp;•&nbsp; OK: اختيار &nbsp;•&nbsp; ✕ إغلاق: أول صف &nbsp;•&nbsp; رجوع: إغلاق</div>
+    </div>
+  </div>
+  <div id="failPanel" style="display:none">
+    <div id="failTitle">كل السيرفرات مش شغالة دلوقتي</div>
+    <div id="failSub">جرّب تاني بعد شوية، أو اختار قناة تانية</div>
+    <div id="failBtns" dir="ltr">
+      <button id="btnRetry" class="failbtn">إعادة المحاولة</button>
+      <button id="btnBackToList" class="failbtn">رجوع للقايمة</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

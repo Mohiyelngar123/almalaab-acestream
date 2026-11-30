@@ -1,0 +1,35 @@
+{
+ "packages": [
+  {
+   "iconUri": "https://mohiyelngar123.github.io/almalaab-acestream/icon.png",
+   "id": "com.mohiy.sports.ace",
+   "manifest": {
+    "appDescription": "الملعب ACE: تطبيق مستقل جنب الملعب الأصلي - قايمة قنوات فاضية بتتملى من قوايم M3U عامة عند أول تشغيل + دعم كامل لسيرفرات acestream:<id> عبر محرك AceStream على الشاشة أو أي جهاز في الشبكة.",
+    "iconUri": "https://mohiyelngar123.github.io/almalaab-acestream/icon.png",
+    "id": "com.mohiy.sports.ace",
+    "ipkHash": {
+     "sha256": "2e1da4a5229ef8b4f12ba43ee3416c174b01765d53b31701ed9cb4da6d7f178f"
+    },
+    "ipkSize": 19573674,
+    "ipkUrl": "https://mohiyelngar123.github.io/almalaab-acestream/com.mohiy.sports.ace_1.9.0_all.ipk",
+    "rootRequired": false,
+    "sourceUrl": "https://github.com/Mohiyelngar123/almalaab-acestream",
+    "title": "الملعب ACE",
+    "type": "web",
+    "version": "1.9.0"
+   },
+   "manifestUrl": "https://mohiyelngar123.github.io/almalaab-acestream/com.mohiy.sports.ace.manifest.json",
+   "requirements": {
+    "webosRelease": ">=4.0"
+   },
+   "shortDescription": "الملعب ACE - نسخة مستقلة بدعم AceStream كامل",
+   "title": "الملعب ACE"
+  }
+ ],
+ "paging": {
+  "count": 1,
+  "itemsTotal": 1,
+  "maxPage": 1,
+  "page": 1
+ }
+}
