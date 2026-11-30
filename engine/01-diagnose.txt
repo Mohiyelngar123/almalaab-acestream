@@ -1,0 +1,16 @@
+# ============================================================
+# الملعب - فحص تلفزيون LG LM6370PVA (webOS 4) قبل تثبيت AceStream
+# شغّل الأوامر دي في SSH أو Telnet على التلفزيون (root)
+# وابعت الناتج كله
+# ============================================================
+
+uname -a
+uname -m
+cat /etc/webos-release
+cat /proc/cpuinfo
+free -m
+df -h
+which chroot wget curl
+ls -la /media/developer
+ls /var/lib/webosbrew/init.d 2>/dev/null
+mount | grep -i usb
