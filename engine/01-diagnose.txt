@@ -14,3 +14,8 @@ which chroot wget curl
 ls -la /media/developer
 ls /var/lib/webosbrew/init.d 2>/dev/null
 mount | grep -i usb
+
+# فحص المحرك (بعد التثبيت)
+which sha256sum openssl
+sh /media/developer/acestream/status.sh 2>/dev/null
+cat /proc/net/tcp 2>/dev/null | awk 'NR>1{split($2,a,":"); if (a[2]=="1ADE") print $2}'
